@@ -803,6 +803,34 @@ function lierScenarios(d,c){
   box.querySelectorAll('[data-scen-del]').forEach(b=>b.onclick=()=>{const l=lireScenarios();l.splice(+b.dataset.scenDel,1);m('dg-scen').value=JSON.stringify(l);maj()});
   box.querySelectorAll('[data-scen-load]').forEach(b=>b.onclick=()=>{const x=lireScenarios()[+b.dataset.scenLoad];if(!x)return;Object.entries(x.memo||{}).forEach(([k,v])=>{const el=m(k);if(el)el.value=v});rafraichir()});
 }
+/**
+ * Clic sur le budget maximum : saisie du prix exact du bien. On cherche (par dichotomie) le taux d'endettement
+ * qui finance exactement ce prix avec les mêmes revenus, apport, durée et aides ; graphique, mensualité,
+ * endettement et reste à vivre suivent. Au-delà de 60 % d'endettement, le prix est refusé avec un message.
+ */
+function lierPrixExact(d){
+  const el=$('st-res')?.querySelector('.prix-saisie');if(!el||!(d.revenus>0))return;
+  el.onclick=()=>{
+    document.querySelectorAll('.prix-input').forEach(x=>x.remove());
+    const r=el.getBoundingClientRect(),inp=document.createElement('input');
+    inp.className='prix-input';inp.type='text';inp.inputMode='numeric';inp.placeholder='Prix du bien €';inp.setAttribute('aria-label','Prix exact du bien en euros');
+    inp.value=String(Math.round(capacite(d,d.type).budget));
+    Object.assign(inp.style,{position:'fixed',left:Math.max(8,r.left)+'px',top:(r.top-4)+'px',width:'230px',zIndex:10000,font:'700 22px Inter,Arial,sans-serif',padding:'8px 12px',border:'2px solid #a34d31',borderRadius:'10px',background:'#fff',color:'#2b2320',boxShadow:'0 6px 18px rgba(0,0,0,.18)'});
+    document.body.appendChild(inp);inp.focus();inp.select();
+    let fait=false;
+    const valider=ok=>{if(fait)return;fait=true;const prix=num(inp.value);inp.remove();if(!ok||!(prix>0))return;
+      const budget=e=>capacite({...d,endet:e},d.type).budget,MAX=60,MIN=1;
+      if(budget(MAX)<prix){alert(`Prix trop élevé pour ces revenus : même à ${MAX} % d'endettement, le budget maximum est de ${eur(budget(MAX))}.`);return}
+      if(budget(MIN)>=prix)alert(`Ce prix se finance avec moins de ${MIN} % d'endettement : le simulateur garde ${MIN} %.`);
+      let lo=MIN,hi=MAX;for(let k=0;k<60;k++){const mid=(lo+hi)/2;if(budget(mid)<prix)lo=mid;else hi=mid}
+      // Le calcul du PTZ converge à l'euro près : on garde la borne la plus proche du prix saisi.
+      const v=Math.abs(budget(lo)-prix)<Math.abs(budget(hi)-prix)?lo:hi;m('dg-endet').value=Math.abs(v-P().seuils.endettement)<1e-9?'':v;
+      const er=$('sd-endet'),en=$('sd-endet-n');if(er)er.value=Math.min(45,Math.max(20,v));if(en)en.value=Math.round(v*10)/10;
+      resDiag()};
+    inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();valider(true)}else if(e.key==='Escape')valider(false)});
+    inp.addEventListener('blur',()=>valider(true));
+  };
+}
 function lierRemb(d,racine,surEndet,surDuree){
   racine=racine||$('st-res');
   surDuree=surDuree||(a=>{m('dg-duree').value=a;const y=$('pt-studio').scrollTop;rafraichir();$('pt-studio').scrollTop=y});
@@ -1084,7 +1112,7 @@ function resDiag(){
    Mensualité qui respecterait ce minimum : <b>${eur(c.mensReste)} / mois</b>${c.mensReste<=0?' : le foyer est déjà sous le minimum avant tout prêt':''}.<br>
    La simulation est calculée sur le taux d'endettement (${pc(c.seuil,0)}) : la banque peut refuser ou réduire le prêt à cause du reste à vivre. Pistes : revenus supplémentaires, charges en moins, ou un bien moins cher (ou un prêt plus long) pour baisser la mensualité. Seuils réglables dans Paramètres.</div></details>`}
   ${ages.length?alerte('data-alerte-age',`Âge en fin de prêt au-delà de ${ageMax} ans.`,ages.map(([q,a])=>`${q} : ${a+d.ans} ans à la dernière échéance (${a} ans aujourd'hui, prêt sur ${d.ans} ans)${ageMax-a>=5?` ; durée maximale pour rester à ${ageMax} ans : ${ageMax-a} ans`:''}.`).join(' ')+' Assurance et accord de la banque à vérifier.'):''}
-  <div class="hero"><div><small>Budget d'achat maximum · ${d.type==='neuf'?'neuf':'ancien'}</small><strong>${eur(c.budget)}</strong><span>prix du bien, hors frais de notaire · sur ${d.ans} ans à ${pc(c.taux,2)}${c.ptz.montant?' · PTZ compris':''}</span>${ligneTauxMoyen(tauxMoyen([{montant:c.pret,taux:c.taux},{montant:c.ptz.montant||0,taux:0},...c.ext.filter(x=>!x.existant).map(x=>({montant:x.montant,taux:x.taux}))]))}</div>
+  <div class="hero"><div><small>Budget d'achat maximum · ${d.type==='neuf'?'neuf':'ancien'}</small><strong class="prix-saisie" style="cursor:text" data-tip="Cliquez pour saisir le prix exact du bien">${eur(c.budget)}<i class="prix-edit" style="display:inline;font-style:normal;font-size:.38em;opacity:.75;margin-left:10px;vertical-align:middle">✎</i></strong><span>prix du bien, hors frais de notaire · sur ${d.ans} ans à ${pc(c.taux,2)}${c.ptz.montant?' · PTZ compris':''}</span>${ligneTauxMoyen(tauxMoyen([{montant:c.pret,taux:c.taux},{montant:c.ptz.montant||0,taux:0},...c.ext.filter(x=>!x.existant).map(x=>({montant:x.montant,taux:x.taux}))]))}</div>
   <div class="side">Prêt bancaire <b>${eur(c.pret)}</b>${c.ptz.montant?`<br>PTZ <b>${eur(c.ptz.montant)}</b>`:''}${c.ext.map(x=>x.existant?`<br>${esc(x.nom)} <b>${eur(x.mens)}/mois · ${x.mois} mois</b>`:`<br>${esc(x.nom)} <b>${eur(x.montant)}</b>`).join('')}${c.solde?`<br>Crédits soldés <b>${eur(c.solde)}</b>`:''}${d.redevance?`<br>Redevance BRS <b>${eur(d.redevance)}/mois</b>`:''}<br>Apport <b>${eur(d.apport)}</b><br>Garantie <b>${eur(c.fraisGarantie)}</b><br>Frais de notaire ${d.type==='neuf'?'neuf':'ancien'} <b>${c.offerts?'offerts ('+eur(c.notaireOffert)+')':eur(c.notaire)}</b></div></div>
   <div class="tiles">
    <div class="tile"><small>Mensualité maximale</small><b>${eur(c.mensualite)}</b><em class="ok" style="background:#f3ece8;color:#5e4f48">${d.redevance?'+ redevance BRS '+eur(d.redevance)+' = '+eur(c.mensualite+d.redevance)+' / mois':'assurance comprise'}</em></div>
@@ -1108,6 +1136,7 @@ function resDiag(){
   <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Comparer des scénarios</h2><button type="button" class="srt-btn prim" id="sd-scen-add">Garder ce scénario</button></div><div id="sd-scen" style="margin-top:10px">${htmlScenarios()}</div></div>
   <p class="note">Estimation indicative : taux ${pc(c.taux,2)}, assurance ${pc(d.ass==null?assDefaut():d.ass,2)} par emprunteur, frais et seuils de l'équipe, barème PTZ (${d.ptzType==='indiv'?'maison individuelle':'logement collectif'}, ${d.occupants||d.adultes+d.enfants} occupant${(d.occupants||d.adultes+d.enfants)>1?'s':''}). Avec un PTZ, le prêt bancaire est lissé : la mensualité totale reste au niveau maximum pendant toute la durée. Elle ne vaut pas accord de financement.${(()=>{const t=taegEstime(c),u=usureDuree(d.ans);return t!=null?` <span data-taeg>TAEG estimé du prêt bancaire : <b>${pc(t,2)}</b>${u?` (taux d'usure ${pc(u.taux,2)} pour ${d.ans} ans, ${esc(u.trim.replace('-Q',' T'))}${u.auto?', Banque de France':''})`:''}.</span>`:''})()}</p>`;
   lierRemb(d,$('st-res'));
+  lierPrixExact(d);
   lierTremplin(d,c);
   lierOngletsEpargne(d,c);
   lierScenarios(d,c);
@@ -1544,7 +1573,7 @@ window.ptOpenStudio=ouvrir;
 // ---------- PDF client ----------
 // Les écrans rapides sont recalculés hors écran puis assemblés dans une page imprimable
 // (impression du navigateur → « Enregistrer au format PDF »).
-function capturerVue(nom){const v=VUES[nom];v.form();v.res();const res=$('st-res').cloneNode(true);res.querySelectorAll('.cta,button').forEach(b=>b.remove());res.querySelectorAll('[data-tip]').forEach(e=>e.removeAttribute('data-tip'));
+function capturerVue(nom){const v=VUES[nom];v.form();v.res();const res=$('st-res').cloneNode(true);res.querySelectorAll('.cta,button').forEach(b=>b.remove());res.querySelectorAll('[data-tip]').forEach(e=>e.removeAttribute('data-tip'));res.querySelectorAll('.prix-edit').forEach(e=>e.remove());
   // Document papier : sans champs de saisie ni consignes de clic ; tableau du tremplin d'un seul tenant.
   res.querySelector('#sd-partint')?.closest('label')?.remove();res.querySelector('#sd-reval')?.closest('.f')?.remove();
   res.querySelectorAll('.trem-tables').forEach(t=>{const tb=t.querySelectorAll('table');if(tb.length>1){const corps=tb[0].querySelector('tbody');tb[1].querySelectorAll('tbody tr').forEach(tr=>corps.appendChild(tr));tb[1].remove()}t.style.gridTemplateColumns='1fr';t.previousElementSibling?.querySelector('span')?.remove()});
