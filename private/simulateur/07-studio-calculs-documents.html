@@ -402,7 +402,7 @@ const CONTRATS_FRAGILES={'CDI en période d\'essai':'période d\'essai en cours 
 function droitsEpargne(interets,taux,ans,plafond){if(!interets)return 0;const n=Math.round(ans*12),r=taux/1200,f=r?r/(1-Math.pow(1+r,-n)):1/n,k=n*f-1;return Math.min(plafond,k>0?2.5*interets/k:plafond)}
 function autresPrets(d){
   const g=id=>num(m(id).value),t=id=>m(id).value===''?null:num(String(m(id).value).replace(',','.')),l=[];
-  if(m('dg-pc').value==='oui'&&g('dg-pcmt'))l.push({nom:'Prêt complémentaire',montant:g('dg-pcmt'),taux:t('dg-pctx')??d.taux??3.9,ans:g('dg-pcans')||d.ans});
+  if(m('dg-pc').value==='oui'&&g('dg-pcmt'))l.push({nom:'Prêt complémentaire',montant:g('dg-pcmt'),taux:t('dg-pctx')??d.taux??4,ans:g('dg-pcans')||d.ans});
   if(m('dg-el').value==='oui'){
     const pelT=t('dg-peltx')??3.2,pelA=g('dg-pelans')||15,celT=t('dg-celtx')??2.25,celA=g('dg-celans')||15;
     let pel=g('dg-pelmt')||droitsEpargne(g('dg-pelint'),pelT,pelA,92000),cel=g('dg-celmt')||droitsEpargne(g('dg-celint'),celT,celA,23000);if(pel+cel>92000)cel=Math.max(0,92000-pel);
@@ -410,7 +410,7 @@ function autresPrets(d){
   }
   if(m('dg-rl').value==='oui'){
     const mt=Math.max(0,g('dg-rlvente')*(t('dg-rlquot')??70)/100-g('dg-rlcrd'));
-    if(mt){const tx=t('dg-rltx')??d.taux??3.9,mois=g('dg-rlmois')||12,totale=m('dg-rltype').value==='totale';
+    if(mt){const tx=t('dg-rltx')??d.taux??4,mois=g('dg-rlmois')||12,totale=m('dg-rltype').value==='totale';
       l.push({nom:'Prêt relais',montant:Math.round(mt),taux:tx,mois,mens:totale?0:mt*tx/1200,final:totale?mt*tx/1200*mois:0,horsLissage:m('dg-rllisse').value!=='oui'})}
   }
   return l;
@@ -1182,7 +1182,7 @@ function bindDiag(){
 // À l'ouverture, tous les montants sont à zéro ; seuls les paramètres d'évolution, de fiscalité et du prêt ont une valeur de départ.
 const DEF_OF={'of-type':'ancien','of-regime':'nu_reel','of-zone':'','of-surface':0,'of-annexes':0,'of-prix':0,'of-travaux':0,'of-mobilier':0,'of-agence':0,'of-notpct':'','of-notoff':'non','of-crd':0,'of-apport':0,'of-horizon':15,
   'of-loyer':0,'of-copro':0,'of-tf':0,'of-exotf':'non','of-pno':0,'of-gestion':0,'of-gli':0,'of-vacance':0,'of-index':1,'of-valo':1,'of-delai':0,
-  'of-tmi':30,'of-ps':17.2,'of-psm':18.6,'of-rfexist':0,'of-ir':0,'of-duree':20,'of-taux':3.9,'of-ass':0.3,
+  'of-tmi':30,'of-ps':17.2,'of-psm':18.6,'of-rfexist':0,'of-ir':0,'of-duree':20,'of-taux':4,'of-ass':0.3,
   'of-parkval':0,'of-parkloyer':0,'of-nvloyer':0,'of-nvapres':0,'of-constr':0};
 function initFiscal(){const D=window.ptDefauts||{};Object.entries({...DEF_OF,'of-zone':D.zone||'A','of-taux':D.taux??DEF_OF['of-taux'],'of-ass':D.assurance??DEF_OF['of-ass']}).forEach(([k,v])=>{const el=m(k);if(el&&el.value==='')el.value=v})}
 function champOF(id,label,u,aide){return `<div class="f"><label for="s${id}">${label}${aide?` <span style="font-weight:400;color:#8a7a70">${aide}</span>`:''}</label><div class="euro" data-u="${u}"><input autocomplete="off" id="s${id}" data-memo="${id}" inputmode="decimal" value="${esc(m(id).value)}"></div></div>`}
