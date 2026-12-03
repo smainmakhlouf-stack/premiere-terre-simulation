@@ -11,8 +11,8 @@
 export const VERSION_GARANTIES = 2
 /** Version 1 : courtage passé à 0 % par défaut (les anciens enregistrements à 1 % sont remis à 0 une fois). */
 export const VERSION_COURTAGE = 1
-/** Taux par défaut relevé à 3,90 % (déc. 2026) : la valeur enregistrée avant est remplacée une fois. */
-export const VERSION_DEFAUTS = 1
+/** Taux par défaut relevé (v1 : 3,90 %, v2 : 4 %, déc. 2026) : la valeur enregistrée avant est remplacée une fois. */
+export const VERSION_DEFAUTS = 2
 export const GARANTIES: { cle: string; nom: string; defaut: number }[] = [
   { cle: "cl_classic", nom: "Crédit Logement · Classic", defaut: 1.3 },
   { cle: "cl_initio", nom: "Crédit Logement · Initio", defaut: 1.2 },
@@ -54,10 +54,10 @@ export const PARAMETRES_DEFAUT = {
   garanties: Object.fromEntries(GARANTIES.map((g) => [g.cle, g.defaut])) as Record<string, number>,
   versionGaranties: 2,
   versionCourtage: 1,
-  versionDefauts: 1,
+  versionDefauts: 2,
   seuils: { endettement: 35, resteAdulte: 800, resteEnfant: 300, apportMin: 10, apportMinNeuf: 5, ageFinPret: 75 },
   /** Valeurs proposées sur les écrans (toujours modifiables par le vendeur). */
-  defauts: { taux: 3.9, assurance: 0.3, zone: "A" },
+  defauts: { taux: 4, assurance: 0.3, zone: "A" },
   /** Plafonds de loyer 2026, €/m²/mois hors charges, avant coefficient de surface. */
   plafondsLoyer: {
     intermediaire: { Abis: 19.71, A: 14.64, B1: 11.8, B2: 10.26, C: 10.26 },

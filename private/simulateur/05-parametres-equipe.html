@@ -1,7 +1,7 @@
 <script>
 /** Taux de garantie de l'équipe pour une clé du diagnostic ou du plan de financement (null si inconnue). */
 /** Valeurs proposées par défaut sur tous les écrans (toujours modifiables). */
-window.ptDefauts={taux:3.9,assurance:0.30,zone:'A'};
+window.ptDefauts={taux:4,assurance:0.30,zone:'A'};
 window.ptTauxGarantie=function(cle){
   const alias={credit:'cl_classic',initio:'cl_initio',sacem:'saccef',mutuelle:'mutual',ppd:'legal'};
   const g=window.ptParametres&&window.ptParametres.garanties;if(!g||!cle||cle==='none')return cle==='none'?0:null;
