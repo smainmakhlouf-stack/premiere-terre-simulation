@@ -243,9 +243,10 @@ function resPlan(){
   const N=Math.max(1,...out.map(o=>o.arr?.length||0)),annees=Array.from({length:Math.ceil(N/12)},(_,i)=>i+1);
   const type=i=>i===0?'main':defs[i]?.type==='ptz'?'ptz':defs[i]?.type==='action'?'aide':'autre';
   const serie=(t,l,c)=>({l,c,v:annees.map(a=>out.reduce((s,o,i)=>type(i)===t?s+(o.arr||[]).slice((a-1)*12,a*12).reduce((x,m)=>x+(m.pay||0),0)/12:s,0))});
-  const series=[serie('main','Prêt principal',C.main),serie('ptz','PTZ',C.aide),serie('aide','Action Logement',C.apport),serie('autre','Autres prêts',C.frais)];
+  const credits={l:'Crédits en cours',c:'#8e8078',v:annees.map(a=>rows.slice((a-1)*12,a*12).reduce((x,r)=>x+(+r[2]||0),0)/12)};
+  const series=[credits,serie('main','Prêt principal',C.main),serie('ptz','PTZ',C.aide),serie('aide','Action Logement',C.apport),serie('autre','Autres prêts',C.frais)];
   $('st-res').innerHTML=`
-  <div class="hero"><div><small>Mensualité de départ</small><strong>${eur(mens)}</strong><span>assurance comprise · prêt principal sur ${ans} ans à ${pc(window.mainSettings?.rate||0,2)}</span>${ligneTauxMoyen(tauxMoyen(out.map((o,i)=>({montant:o.amount||0,taux:i===0?(window.mainSettings?.rate??defs[0]?.rate):defs[i]?.rate}))))}</div>
+  <div class="hero"><div><small>Mensualité de départ</small><strong>${eur(mens)}</strong><span>assurance comprise · prêt principal sur ${ans} ans à ${pc(window.mainSettings?.rate||0,2)}</span>${rows[0]?.[2]>0?`<span style="display:block">+ ${eur(rows[0][2])} / mois de crédits en cours, soit ${eur(mens+rows[0][2])} au total</span>`:''}${ligneTauxMoyen(tauxMoyen(out.map((o,i)=>({montant:o.amount||0,taux:i===0?(window.mainSettings?.rate??defs[0]?.rate):defs[i]?.rate}))))}</div>
   <div class="side">Coût total du projet <b>${eur(total)}</b><br>Montant emprunté <b>${eur(pret+aides)}</b></div></div>
   <div class="tiles">
    <div class="tile"><small>Taux d'endettement maximum</small><b>${pc(peak)}</b>${statut(etat,etat==='ok'?'Sous le seuil de '+pc(seuil,0):etat==='warn'?'Proche du seuil':'Au-dessus du seuil de '+pc(seuil,0))}</div>
@@ -260,7 +261,7 @@ function resPlan(){
   </div>
   ${carteSolvabilite()}
   ${tablePrets(out,defs)}
-  <div class="card"><h2>Mensualités dans le temps</h2><p class="sub">Mensualité moyenne de chaque année, par prêt (assurance comprise).</p>${colonnesAnnees(series,annees)}</div>
+  <div class="card"><h2>Mensualités dans le temps</h2><p class="sub">Mensualité moyenne de chaque année, par prêt (assurance comprise), crédits en cours compris.</p>${colonnesAnnees(series,annees)}</div>
   ${carteAmortissement()}`;
   lierAmortissement();const sp=$('solv-pdf');if(sp)sp.onclick=()=>imprimerDoc('Fiche de solvabilité',[['Analyse de solvabilité',htmlSolvabilite(true)]]);
 }
@@ -329,9 +330,11 @@ function solvabilite(){
   const charges=Math.max(rows[0]?.[2]||0,g('dg-charges'));
   const mens=Math.max(0,...rows.map(r=>+r[1]||0)),mens1=rows[0]?.[1]||0;
   const adultes=g('dg-rev2')>0?2:1,enfants=g('dg-enfants');
-  const resteMin=adultes*p.seuils.resteAdulte+enfants*p.seuils.resteEnfant,reste=revenus-charges-mens;
+  // Mois le plus chargé : nouveaux prêts et crédits en cours du même mois (un crédit lissé s'arrête quand le prêt remonte).
+  const pic=g('dg-charges')>(rows[0]?.[2]||0)?charges+mens:Math.max(charges+mens1,...rows.map(r=>(+r[1]||0)+(+r[2]||0)));
+  const resteMin=adultes*p.seuils.resteAdulte+enfants*p.seuils.resteEnfant,reste=revenus-pic;
   const seuil=fv('threshold')||p.seuils.endettement;
-  const avant=revenus?charges/revenus*100:0,apres=revenus?(charges+mens)/revenus*100:0;
+  const avant=revenus?charges/revenus*100:0,apres=revenus?pic/revenus*100:0;
   const prix=fv('price'),total=prix+fv('notary')+fv('works')+fv('guaranteeFee')+fv('fileFee')+fv('brokerFee'),apport=fv('deposit'),apportPct=total?apport/total*100:0;
   const fraisAcq=fv('notary')+fv('guaranteeFee')+fv('fileFee')+fv('brokerFee');
   const loyer=g('dg-loyer'),saut=mens1-loyer;
