@@ -103,7 +103,7 @@ if(bouton){const origine=bouton.onclick;bouton.onclick=function(){
     // Prêt relais : intérêts chaque mois, capital remboursé par la vente du bien actuel.
     const rl=pretRelais();if(rl)addLoan({name:'Prêt relais',type:'external',amount:rl.montant,rate:rl.taux,years:Math.max(1,Math.ceil(rl.mois/12)),mois:rl.mois,delay:Math.max(0,rl.mois-1),insurance:0,lissable:!rl.horsLissage,relais:true,source:'diagnostic'});
     // Crédits en cours saisis dans Budget max : conservés, lissés ou rachetés.
-    const cr=window.ptCreditsRapide?.credits;if(cr&&cr.length&&typeof existing!=='undefined'){existing.splice(0);cr.forEach((x,i)=>existing.push({id:9000+i,name:({conso:'Crédit conso / auto',immo:'Crédit immobilier',revolving:'Crédit renouvelable'})[x.nature]||'Crédit',payment:+x.mens||0,months:+x.mois||0,balance:+x.crd||0,penalty:+x.ind||0,mode:x.mode==='repay'?'refinance':x.mode==='smooth'?'smooth':'keep'}));if(typeof render==='function')render()}
+    const cr=window.ptCreditsRapide?.credits;if(cr&&cr.length&&typeof existing!=='undefined'){existing.splice(0);cr.forEach((x,i)=>existing.push({id:9000+i,name:({conso:'Crédit conso / auto',immo:'Crédit immobilier',revolving:'Crédit renouvelable'})[x.nature]||'Crédit',payment:+x.mens||0,months:+x.mois||0,balance:+x.crd||0,penalty:+x.ind||0,mode:x.mode==='repay'?'refinance':x.mode==='smooth'&&+x.mois>0?'smooth':'keep'}));if(typeof render==='function')render()}
   }
   return r;
 }}
