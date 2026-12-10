@@ -494,7 +494,7 @@ const ligneTauxMoyen=t=>t==null?'':`<div data-taux-moyen style="margin-top:6px;f
 const plafonnerPTZ=(z,autres)=>{if(!z||!z.montant)return z;const max=Math.max(0,Math.round(autres*((z.quotite||0)>=50?1.25:1)));return z.montant>max?{...z,montant:max,montantBareme:z.montant,plafonne:true}:z};
 const annuite=(c,t,m)=>{const r=t/1200;return c<=0||m<=0?0:r?c*r/(1-Math.pow(1+r,-m)):c/m};
 // Nouveaux prêts (Action Logement, complémentaire) : mensualité avec l'assurance du prêt principal, comme dans le plan.
-const pretsExt=d=>{const ins=bases(d).ins;return (d.prets||[]).filter(x=>x.montant>0).map(x=>{const mois=x.mois||Math.round((x.ans||d.ans)*12);return {...x,mois,mens:x.mens!=null?x.mens:annuite(x.montant,x.taux||0,mois)+x.montant*ins}})};
+const pretsExt=d=>{const ins=bases(d).ins;return (d.prets||[]).filter(x=>x.montant>0||(x.existant&&x.mens>0&&x.mois>0)).map(x=>{const mois=x.mois||Math.round((x.ans||d.ans)*12);return {...x,mois,mens:x.mens!=null?x.mens:annuite(x.montant,x.taux||0,mois)+x.montant*ins}})};
 /** Budget d'achat maximum : la mensualité disponible fixe le prêt bancaire ; dans le neuf, le PTZ s'y ajoute. */
 function capacite(d,type){
   const b=bases(d),offerts=type==='neuf'&&!!d.notaireOfferts,pctTheo=(d.notairePct!=null&&type===d.type?d.notairePct:(type==='neuf'?b.p.frais.notaireNeuf:b.p.frais.notaireAncien))/100,notaire=offerts?0:pctTheo;
