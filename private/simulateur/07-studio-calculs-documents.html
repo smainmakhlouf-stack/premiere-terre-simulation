@@ -357,7 +357,7 @@ function htmlSolvabilite(complet){
   if(!complet)return tete+tableau;
   return tete+`<div class="cols" style="margin-bottom:14px">
    <div class="card"><h2>Situation du foyer</h2><div class="lignes">${x.detail?lig('Revenus emprunteur',eur(x.g('dg-rev1')))+(x.g('dg-rev2')?lig('Revenus co-emprunteur',eur(x.g('dg-rev2'))):'')+(x.g('dg-autres')?lig('Autres revenus',eur(x.g('dg-autres'))):'')+(x.g('dg-pensr')?lig('Pension alimentaire reçue',eur(x.g('dg-pensr'))):'')+(x.g('dg-rf')?lig('Revenus fonciers (70 % de '+eur(x.g('dg-rf'))+')',eur(x.g('dg-rf')*0.7)):''):''}${lig('Revenus nets mensuels retenus',eur(x.revenus))}${lig('Crédits en cours',eur(x.charges)+' / mois')}${lig('Endettement actuel',pc(x.avant))}${lig('Composition du foyer',x.adultes+' adulte'+(x.adultes>1?'s':'')+(x.enfants?', '+x.enfants+' enfant'+(x.enfants>1?'s':''):''))}${x.loyer?lig('Loyer actuel',eur(x.loyer)+' / mois'):''}</div></div>
-   <div class="card"><h2>Projet et financement</h2><div class="lignes">${lig('Prix du bien',eur(x.prix))}${lig('Coût total du projet',eur(x.total))}${lig('Apport',eur(x.apport))}${lig('Montant emprunté',eur(x.emprunte))}${lig('Mensualité maximale',eur(x.mens))}${lig('Durée · taux principal',(window.mainSettings?.years||fv('mainYears'))+' ans · '+pc(window.mainSettings?.rate||fv('mainRate'),2))}</div></div></div>
+   <div class="card"><h2>Projet et financement</h2><div class="lignes">${lig('Prix du bien',eur(x.prix))}${lig('Coût total du projet',eur(x.total))}${lig('Apport',eur(x.apport))}${lig('Montant emprunté',eur(x.emprunte))}${lig('Mensualité maximale',eur(x.mens))}${lig('Durée · taux principal',(window.mainSettings?.years||fv('mainYears'))+' ans · '+pc(window.mainSettings?.rate||fv('mainRate'),2))}</div></div></div>${(()=>{const g=typeof lireDiag==='function'?lignesRelais(lireDiag().relais):null;return g?`<div class="card" style="margin-bottom:14px"><h2>Prêt relais</h2><div class="cols"><div class="lignes">${g[0].map(x=>lig(x[0],x[1])).join('')}</div><div class="lignes">${g[1].map(x=>lig(x[0],x[1])).join('')}</div></div></div>`:''})()}
    <div class="card">${tableau}</div>`;
 }
 function carteSolvabilite(){
@@ -447,12 +447,61 @@ function autresPrets(d){
     let pel=g('dg-pelmt')||droitsEpargne(g('dg-pelint'),pelT,pelA,92000),cel=g('dg-celmt')||droitsEpargne(g('dg-celint'),celT,celA,23000);if(pel+cel>92000)cel=Math.max(0,92000-pel);
     if(pel)l.push({nom:'Prêt PEL',montant:Math.round(pel),taux:pelT,ans:pelA});if(cel)l.push({nom:'Prêt CEL',montant:Math.round(cel),taux:celT,ans:celA});
   }
-  if(m('dg-rl').value==='oui'){
-    const mt=Math.max(0,g('dg-rlvente')*(t('dg-rlquot')??70)/100-g('dg-rlcrd'));
-    if(mt){const tx=t('dg-rltx')??d.taux??4,mois=g('dg-rlmois')||12,totale=m('dg-rltype').value==='totale';
-      l.push({nom:'Prêt relais',montant:Math.round(mt),taux:tx,mois,mens:totale?0:mt*tx/1200,final:totale?mt*tx/1200*mois:0,horsLissage:m('dg-rllisse').value!=='oui'})}
-  }
+  const rl=calcRelais(d);
+  if(rl&&rl.montant)l.push({nom:'Prêt relais',montant:rl.montant,taux:rl.taux,mois:rl.mois,mens:rl.mens,final:rl.final,horsLissage:!rl.lisse});
   return l;
+}
+/** Lignes « Prêt relais » des fiches de solvabilité (budget et plan) : bien vendu, puis financement. */
+function lignesRelais(rl){
+  if(!rl||!rl.vente)return null;
+  const anc={vente:'remboursé à la vente',rachat:'racheté par le relais',aucun:'aucun'}[rl.ancien];
+  return [[['Valeur de revente du bien actuel',eur(rl.vente)],['Quotité retenue',pc(rl.quot,0)],['Crédit du bien vendu',anc+(rl.crd?' · capital restant dû '+eur(rl.crd):'')],
+     ...(rl.crd?[['Indemnités de remboursement anticipé'+(rl.iraEstimee?' (estimées à 3 %)':''),eur(rl.ira)]]:[]),...(rl.ancMens?[["Mensualité du crédit du bien vendu, jusqu'à la vente",eur(rl.ancMens)]]:[])],
+    [['Montant du relais',eur(rl.montant)],['Taux · durée',pc(rl.taux,2)+' · '+rl.mois+' mois'],['Intérêts',rl.totale?'à la vente : '+eur(rl.final):eur(rl.mens)+' / mois'+(rl.lisse?' (lissés)':'')],
+     ...(rl.frais?[['Frais de vente',eur(rl.frais)]]:[]),['Reste après la vente',rl.reste<0?`<span style="color:#b3261e">${eur(rl.reste)}</span>`:eur(rl.reste)]]];
+}
+function tableRelais(rl){
+  const g=lignesRelais(rl);if(!g)return '';
+  const t=(titre,ls)=>`<table class="fs"><tr><th colspan="2">${titre}</th></tr>${ls.map((x,k)=>`<tr${k===ls.length-1&&titre.includes('financement')?' class="tot"':''}><td>${x[0]}</td><td class="n">${x[1]}</td></tr>`).join('')}</table>`;
+  return `<div class="fs-grid">${t('Prêt relais · bien vendu',g[0])}${t('Prêt relais · financement',g[1])}</div>`;
+}
+/** Encadré du prêt relais dans « 1 · Budget max » : montant, charge comptée, reste après la vente, vente plus difficile. */
+function htmlRelaisInfo(rl){
+  if(!rl)return '';
+  if(!rl.vente)return 'Indiquez le prix de revente du bien actuel.';
+  const rouge=v=>v<0?`<b style="color:#b3261e">il manquera ${eur(-v)} à la vente</b>`:`<b>${eur(v)}</b>`;
+  const base=rl.ancien==='rachat'&&rl.crd?`${pc(rl.quot,0)} du prix de revente), dont ${eur(rl.solde)} pour solder le crédit du bien vendu (capital ${eur(rl.crd)} + indemnités ${eur(rl.ira)}${rl.iraEstimee?' estimées à 3 %':''}`:`${pc(rl.quot,0)} du prix de revente${rl.crd?' − capital restant dû':''}`;
+  const interets=rl.totale?`intérêts payés à la vente : ${eur(rl.final)}`:`intérêts ${eur(rl.mens)} / mois${rl.lisse?' (lissés dans le prêt)':' (comptés dans l\'endettement)'}`;
+  return `Relais : <b>${eur(rl.montant)}</b> (${base}) · ${interets}${rl.ancMens?` · crédit du bien vendu ${eur(rl.ancMens)} / mois jusqu'à la vente`:''}.`
+   +`<br>Après la vente : ${eur(rl.vente)}${rl.frais?' − frais '+eur(rl.frais):''}${rl.ancien!=='rachat'&&rl.crd?' − capital restant dû '+eur(rl.crd)+' − indemnités '+eur(rl.ira)+(rl.iraEstimee?' (estimées à 3 %)':''):''} − relais ${eur(rl.montant)}${rl.final?' − intérêts '+eur(rl.final):''} = ${rouge(Math.round(rl.reste))}.`
+   +`<br>Si la vente se fait 10 % moins cher : ${rouge(Math.round(rl.reste10))}. Si elle a lieu 6 mois plus tard : <b>${eur(rl.retard6)}</b> de plus (intérêts du relais${rl.ancMens?' et mensualités du crédit du bien vendu':''}).`
+   +(rl.alerteDuree?`<br><b style="color:#b3261e">⚠ Durée de ${rl.mois} mois : un relais dépasse rarement 24 mois, renouvellement compris.</b>`:'');
+}
+/** Crédit du bien vendu pour le plan : payé jusqu'à la vente (s'arrête à la fin du relais) ou racheté par le relais (soldé au départ). */
+function creditsBienVendu(d){const rl=d.relais,l=[];if(!rl)return l;
+  if(rl.ancien==='vente'&&rl.ancMens)l.push({id:8992,name:'Crédit du bien vendu (jusqu\'à la vente)',payment:rl.ancMens,months:rl.mois,balance:0,penalty:0,mode:'keep'});
+  if(rl.ancien==='rachat'&&rl.crd)l.push({id:8993,name:'Crédit du bien vendu (racheté par le relais)',payment:0,months:0,balance:rl.crd,penalty:rl.ira,mode:'refinance'});
+  return l}
+/** Prêt relais : seule source de calcul (budget, passage au plan, encadré, fiches). null sans relais.
+ *  Crédit du bien vendu : « vente » (remboursé à la vente, par défaut), « rachat » (racheté par le relais) ou « aucun ». */
+function calcRelais(d){
+  if(m('dg-rl').value!=='oui')return null;
+  const g=id=>num(m(id).value),t=id=>m(id).value===''?null:num(String(m(id).value).replace(',','.'));
+  const ancien=['rachat','aucun'].includes(m('dg-rlancien').value)?m('dg-rlancien').value:'vente';
+  const vente=g('dg-rlvente'),quot=t('dg-rlquot')??70,crd=ancien==='aucun'?0:g('dg-rlcrd');
+  // Indemnités de remboursement anticipé : vides = estimation prudente de 3 % du capital restant dû (plafond légal).
+  const iraEstimee=crd>0&&m('dg-rlira').value==='',ira=crd>0?(iraEstimee?Math.round(crd*0.03):g('dg-rlira')):0;
+  const ancMens=ancien==='vente'?g('dg-rlancmens'):0,frais=g('dg-rlfrais');
+  const base=vente*quot/100,montant=Math.round(Math.max(0,ancien==='rachat'?base:base-crd));
+  const taux=t('dg-rltx')??d.taux??4,mois=g('dg-rlmois')||12,totale=m('dg-rltype').value==='totale',lisse=m('dg-rllisse').value==='oui';
+  const intMois=montant*taux/1200,mens=totale?0:intMois,final=totale?intMois*mois:0;
+  // Charge que la banque compte chaque mois pendant le relais : intérêts non lissés + ancien crédit payé jusqu'à la vente.
+  const charge=(totale||lisse?0:mens)+ancMens;
+  const solde=ancien==='rachat'?crd+ira:0; // racheté : capital et indemnités soldés au départ, financés par le relais
+  const restePour=v=>v-frais-(ancien==='rachat'?0:crd+ira)-montant-final;
+  const reste=restePour(vente),reste10=restePour(vente*0.9);
+  const retard6=6*(intMois+ancMens); // vente 6 mois plus tard : intérêts du relais + mensualités de l'ancien crédit
+  return {ancien,vente,quot,crd,ira,iraEstimee,ancMens,frais,montant,taux,mois,totale,lisse,mens,final,charge,solde,reste,reste10,retard6,alerteDuree:mois>24};
 }
 /** Âge à partir d'une date de naissance (aaaa-mm-jj). */
 const ageDe=v=>{if(!v)return null;const n=new Date(v);if(isNaN(n))return null;const a=new Date();let x=a.getFullYear()-n.getFullYear();if(a.getMonth()<n.getMonth()||(a.getMonth()===n.getMonth()&&a.getDate()<n.getDate()))x--;return x>=16&&x<=100?x:null};
@@ -469,6 +518,7 @@ function lireDiag(){
   d.brs=m('dg-brs').value==='oui';d.brsSurf=num(m('dg-brssurf').value);d.brsPrix=m('dg-brsprix').value===''?1.5:num(m('dg-brsprix').value);
   d.redevance=d.brs?Math.round(d.brsSurf*d.brsPrix):0;d.charges+=d.redevance;
   d.solde=soldes.reduce((a,c)=>a+(+c.crd||0)+(+c.ind||0),0);
+  d.relais=calcRelais(d);if(d.relais)d.solde+=d.relais.solde;
   d.prets=[...d.prets,...lisses.map(c=>({existant:true,nom:(NATURES[c.nature]||'Crédit')+' en cours (lissé)',montant:+c.crd||0,taux:0,mois:Math.round(+c.mois),mens:+c.mens}))];
   return d;
 }
@@ -507,15 +557,17 @@ function capacite(d,type){
   const vaAssPTZ=z=>{if(!z.montant)return 0;let va=0;for(let t=1;t<=Math.min(z.duree*12,b.n);t++)va+=z.montant*b.ins/Math.pow(1+b.r,t);return va};
   const vaPTZ=z=>{if(!z.montant)return 0;const deb=(z.differe||0)*12,fin=z.duree*12,mens=z.montant/(fin-deb);let va=0;for(let t=deb+1;t<=Math.min(fin,b.n);t++)va+=mens/Math.pow(1+b.r,t);return va};
   const ext=pretsExt(d).filter(x=>!(x.neufSeul&&type!=='neuf')),totExt=ext.reduce((a,x)=>a+(x.existant?0:x.montant),0),solde=d.solde||0;let vaExt=0;ext.forEach(x=>{if(x.horsLissage)return;for(let t=1;t<=Math.min(x.mois,b.n);t++)vaExt+=x.mens/Math.pow(1+b.r,t)});
+  // Prêt relais : la banque compte ses intérêts non lissés et l'ancien crédit payé jusqu'à la vente (mois le plus chargé).
+  const chargeRelais=Math.min(b.mensualite,d.relais?.charge||0),mensDispo=b.mensualite-chargeRelais;
   for(let k=0;k<40;k++){
-    pret=Math.max(0,(b.mensualite*A-vaPTZ(ptz)-vaExt-vaAssPTZ(ptz))/(1+b.ins*A));
+    pret=Math.max(0,(mensDispo*A-vaPTZ(ptz)-vaExt-vaAssPTZ(ptz))/(1+b.ins*A));
     budget=Math.max(0,(pret+ptz.montant+totExt+d.apport-solde-b.p.frais.dossier-b.courtPct*pret-b.garPct*(pret+ptz.montant+totExt))/(1+notaire));
     const suivant=plafonnerPTZ(ptzPour(d,type,budget),pret+totExt);if(Math.abs((suivant.montant||0)-ptz.montant)<1){ptz=suivant;break}ptz=suivant;
   }
   // Le PTZ plafonné n'est retenu que s'il respecte la règle avec le prêt bancaire final.
   ptz=plafonnerPTZ(ptz,pret+totExt);
   budget=Math.max(0,(pret+(ptz.montant||0)+totExt+d.apport-solde-b.p.frais.dossier-b.courtPct*pret-b.garPct*(pret+(ptz.montant||0)+totExt))/(1+notaire));
-  return {...b,type,pret,budget,ptz,ext,totExt,solde,offerts,notairePct:pctTheo*100,notaireOffert:offerts?budget*pctTheo:0,notaire:budget*notaire,frais:b.p.frais.dossier+b.courtPct*pret+b.garPct*(pret+(ptz.montant||0)+totExt),fraisGarantie:b.garPct*(pret+(ptz.montant||0)+totExt),courtage:b.courtPct*pret,reste:d.revenus-d.charges-b.mensualite,taux:b.taux};
+  return {...b,mensualite:mensDispo,chargeRelais,relais:d.relais||null,type,pret,budget,ptz,ext,totExt,solde,offerts,notairePct:pctTheo*100,notaireOffert:offerts?budget*pctTheo:0,notaire:budget*notaire,frais:b.p.frais.dossier+b.courtPct*pret+b.garPct*(pret+(ptz.montant||0)+totExt),fraisGarantie:b.garPct*(pret+(ptz.montant||0)+totExt),courtage:b.courtPct*pret,reste:d.revenus-d.charges-b.mensualite,taux:b.taux};
 }
 /** « À mensualité égale » : même effort chaque mois ; ce qui devient le logement du client et ce qui part en frais. */
 // Intérêts et assurance = tout ce qui est remboursé au-delà du capital emprunté ; garantie et dossier = le reste du capital, hors logement et notaire.
@@ -702,8 +754,12 @@ function formDiag(){
   <div class="duo"><div class="f"><label for="sd-celtx">Taux CEL</label><div class="euro" data-u="%"><input autocomplete="off" id="sd-celtx" data-memo="dg-celtx" inputmode="decimal" placeholder="2,25" value="${v('dg-celtx')}"></div></div><div class="f"><label for="sd-celans">Durée CEL</label><div class="euro" data-u="ans"><input autocomplete="off" id="sd-celans" data-memo="dg-celans" type="number" min="2" max="15" placeholder="15" value="${v('dg-celans')}"></div></div></div>
   <div class="hint" id="sd-elinfo" style="margin:-4px 0 12px">Droits : intérêts du prêt ≤ 2,5 × intérêts acquis ; plafonds 92 000 € (PEL) et 23 000 € (CEL). Montant vide = droits.</div>`:''}
   <div class="f"><label>Prêt relais</label><div class="seg" data-dseg="dg-rl"><button type="button" data-v="oui" class="${m('dg-rl').value==='oui'?'on':''}">Oui</button><button type="button" data-v="non" class="${m('dg-rl').value==='oui'?'':'on'}">Non</button></div></div>
-  ${m('dg-rl').value==='oui'?`<div class="duo"><div class="f"><label for="sd-rlvente">Prix de revente</label><div class="euro" data-u="€"><input autocomplete="off" id="sd-rlvente" data-memo="dg-rlvente" inputmode="numeric" value="${v('dg-rlvente')}"></div></div><div class="f"><label for="sd-rlcrd">Capital restant dû</label><div class="euro" data-u="€"><input autocomplete="off" id="sd-rlcrd" data-memo="dg-rlcrd" inputmode="numeric" value="${v('dg-rlcrd')}"></div></div></div>
+  ${m('dg-rl').value==='oui'?`<div class="duo"><div class="f"><label for="sd-rlvente">Prix de revente</label><div class="euro" data-u="€"><input autocomplete="off" id="sd-rlvente" data-memo="dg-rlvente" inputmode="numeric" value="${v('dg-rlvente')}"></div></div><div class="f"><label for="sd-rlfrais">Frais de vente</label><div class="euro" data-u="€"><input autocomplete="off" id="sd-rlfrais" data-memo="dg-rlfrais" inputmode="numeric" placeholder="0" title="Agence, diagnostics… payés par le vendeur. Vide = prix net vendeur." value="${v('dg-rlfrais')}"></div></div></div>
+  <div class="f"><label>Crédit du bien vendu</label><div class="seg" data-dseg="dg-rlancien"><button type="button" data-v="vente" class="${(['rachat','aucun'].includes(m('dg-rlancien').value)?m('dg-rlancien').value:'vente')==='vente'?'on':''}">Remboursé à la vente</button><button type="button" data-v="rachat" class="${(['rachat','aucun'].includes(m('dg-rlancien').value)?m('dg-rlancien').value:'vente')==='rachat'?'on':''}">Racheté par le relais</button><button type="button" data-v="aucun" class="${(['rachat','aucun'].includes(m('dg-rlancien').value)?m('dg-rlancien').value:'vente')==='aucun'?'on':''}">Aucun</button></div><div class="hint">Ne le saisissez pas aussi dans « Crédits en cours ».</div></div>
+  ${(['rachat','aucun'].includes(m('dg-rlancien').value)?m('dg-rlancien').value:'vente')!=='aucun'?`<div class="duo"><div class="f"><label for="sd-rlcrd">Capital restant dû</label><div class="euro" data-u="€"><input autocomplete="off" id="sd-rlcrd" data-memo="dg-rlcrd" inputmode="numeric" value="${v('dg-rlcrd')}"></div></div><div class="f"><label for="sd-rlira">Indemnités (IRA)</label><div class="euro" data-u="€"><input autocomplete="off" id="sd-rlira" data-memo="dg-rlira" inputmode="numeric" placeholder="≈ 3 % du capital" title="Indemnités de remboursement anticipé. Vide = estimation de 3 % du capital restant dû (plafond légal) ; 0 = aucune." value="${v('dg-rlira')}"></div></div></div>`:''}
+  ${(['rachat','aucun'].includes(m('dg-rlancien').value)?m('dg-rlancien').value:'vente')==='vente'?`<div class="f"><label for="sd-rlancmens">Mensualité actuelle de ce crédit</label><div class="euro" data-u="€"><input autocomplete="off" id="sd-rlancmens" data-memo="dg-rlancmens" inputmode="numeric" placeholder="0" title="Payée jusqu'à la vente : comptée dans l'endettement pendant le relais." value="${v('dg-rlancmens')}"></div></div>`:''}
   <div class="duo"><div class="f"><label for="sd-rlquot">Quotité</label><div class="euro" data-u="%"><input autocomplete="off" id="sd-rlquot" data-memo="dg-rlquot" inputmode="decimal" placeholder="70" value="${v('dg-rlquot')}"></div></div><div class="f"><label for="sd-rlmois">Durée</label><div class="euro" data-u="mois"><input autocomplete="off" id="sd-rlmois" data-memo="dg-rlmois" type="number" min="1" max="36" placeholder="12" value="${v('dg-rlmois')}" style="padding-right:44px"></div></div></div>
+  <div class="f"><label>Quotité selon l'étape de la vente</label><div class="seg" data-dseg="dg-rlquot"><button type="button" data-v="60" class="${String(m('dg-rlquot').value||'70')==='60'?'on':''}">Estimation 60 %</button><button type="button" data-v="70" class="${String(m('dg-rlquot').value||'70')==='70'?'on':''}">Estimation d’agence 70 %</button><button type="button" data-v="80" class="${String(m('dg-rlquot').value||'70')==='80'?'on':''}">Compromis signé 80 %</button></div></div>
   <div class="duo"><div class="f"><label for="sd-rltx">Taux relais</label><div class="euro" data-u="%"><input autocomplete="off" id="sd-rltx" data-memo="dg-rltx" inputmode="decimal" placeholder="${String(d.taux??'').replace('.',',')}" value="${v('dg-rltx')}"></div></div><div class="f"><label for="sd-rltype">Intérêts</label><select autocomplete="off" id="sd-rltype" data-memo="dg-rltype"><option value="partielle" ${m('dg-rltype').value!=='totale'?'selected':''}>Chaque mois</option><option value="totale" ${m('dg-rltype').value==='totale'?'selected':''}>À la vente</option></select></div></div>
   <div class="f"><label>Lisser les intérêts du relais</label><div class="seg" data-dseg="dg-rllisse"><button type="button" data-v="oui" class="${m('dg-rllisse').value==='oui'?'on':''}">Oui</button><button type="button" data-v="non" class="${m('dg-rllisse').value==='oui'?'':'on'}">Non</button></div></div>
   <div class="hint" id="sd-rlinfo" style="margin:-4px 0 12px"></div>`:''}
@@ -736,7 +792,7 @@ function grapheRemb(d,c){
   const blocs=pts.map(p=>{const x0=x(p.t0),w=Math.max(1,x(p.t1)-x0-2),hb=PH*p.pb/top,hz=PH*p.pz/top,he=PH*p.pe/top,hh=PH*p.ph/top,hk=PH*p.pk/top,hl=PH*p.pl/top,hr=PH*p.pr/top,sousRed=p.pz+p.pe+p.pl+p.pb+p.pk+p.ph;
     const tip=`<b>De l'an ${Math.floor(p.t0/12)+1} à l'an ${Math.ceil(p.t1/12)}</b><br>Prêt bancaire : ${eur(p.pb)}${z.montant?'<br>PTZ : '+eur(p.pz):''}${p.pe?'<br>Autres prêts : '+eur(p.pe):''}${p.pl?'<br>Crédits en cours (lissés) : '+eur(p.pl):''}${p.pk?'<br>Crédits en cours conservés : '+eur(p.pk):''}${p.ph?'<br>Prêt relais (en plus) : '+eur(p.ph):''}${p.pr?'<br>Redevance BRS (en plus) : '+eur(p.pr):''}<br>Total : ${eur(p.pb+p.pz+p.pe+p.pl+p.ph+p.pk+p.pr)} / mois`;
     return `<g data-tip="${tip.replace(/"/g,'&quot;')}">${hz>0.5?`<rect x="${x0}" y="${y(p.pz)}" width="${w}" height="${hz}" fill="${C.aide}" rx="3"></rect>`:''}${hk>0.5?`<rect x="${x0}" y="${y(p.pz+p.pe+p.pl+p.pb+p.pk)}" width="${w}" height="${Math.max(0,hk-2)}" fill="#8f8079" rx="3"></rect>`:''}${hh>0.5?`<rect x="${x0}" y="${y(p.pz+p.pe+p.pl+p.pb+p.pk+p.ph)}" width="${w}" height="${Math.max(0,hh-2)}" fill="${C.apport}" rx="3"></rect>`:''}${he>0.5?`<rect x="${x0}" y="${y(p.pz+p.pe)}" width="${w}" height="${Math.max(0,he-(hz>0.5?2:0))}" fill="${C.frais}" rx="3"></rect>`:''}${hl>0.5?`<rect x="${x0}" y="${y(p.pz+p.pe+p.pl)}" width="${w}" height="${Math.max(0,hl-(hz+he>0.5?2:0))}" fill="#8f8079" rx="3"></rect>`:''}${hb>0.5?`<rect x="${x0}" y="${y(p.pz+p.pe+p.pl+p.pb)}" width="${w}" height="${Math.max(0,hb-(hz+he+hl>0.5?2:0))}" fill="${C.main}" opacity=".85" rx="3"></rect>`:''}${hr>0.5?`<rect x="${x0}" y="${y(sousRed+p.pr)}" width="${w}" height="${Math.max(0,hr-2)}" fill="${COUL_BRS}" rx="3"></rect>`:''}</g>`}).join('');
-  const yl=y(c.mensualite),pct=(c.mensualite+d.charges)/d.revenus*100;
+  const yl=y(c.mensualite),pct=(c.mensualite+(c.chargeRelais||0)+d.charges)/d.revenus*100;
   const ligne=`<g class="remb-barre" style="cursor:ns-resize"><rect x="${L}" y="${yl-10}" width="${PW}" height="20" fill="transparent"></rect><line x1="${L}" x2="${W-R}" y1="${yl}" y2="${yl}" stroke="#2b2320" stroke-width="2"></line><circle cx="${W-R-6}" cy="${yl}" r="9" fill="#fff" stroke="#2b2320" stroke-width="2"></circle><text class="remb-saisie" x="${W-R-18}" y="${(red?y(c.mensualite+red):yl)-8}" text-anchor="end" font-size="15" font-weight="700" fill="#2b2320" style="cursor:text" data-tip="Cliquez pour saisir une mensualité précise">${eur(c.mensualite)} · ${pc(pct)} ✎</text></g>`;
   return `<svg class="remb-svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Évolution des remboursements mensuels" style="touch-action:none;user-select:none" data-top="${top}" data-t="${T}" data-ph="${PH}" data-h="${H}">${g}${blocs}${ligne}</svg>
   <div class="legend"><span><i style="background:${C.main}"></i>Prêt bancaire (lissé)</span>${z.montant?`<span><i style="background:${C.aide}"></i>PTZ</span>`:''}${ext.some(e=>!e.horsLissage&&!e.existant)?`<span><i style="background:${C.frais}"></i>${ext.filter(e=>!e.horsLissage&&!e.existant).map(e=>e.nom).filter((v,i,t)=>t.indexOf(v)===i).join(', ')}</span>`:''}${ext.some(e=>e.existant&&!e.horsLissage)?`<span><i style="background:#8f8079"></i>${ext.filter(e=>e.existant&&!e.horsLissage).map(e=>esc(e.nom)+' ('+eur(e.mens)+'/mois, '+e.mois+' mois)').join(', ')}</span>`:''}${gardes.length?`<span><i style="background:#8f8079"></i>${gardes.map(k=>esc(NATURES[k.nature]||'Crédit')+' conservé ('+eur(+k.mens)+'/mois'+(+k.mois>0?', '+Math.round(+k.mois)+' mois':'')+')').join(', ')}</span>`:''}${ext.some(e=>e.horsLissage)?`<span><i style="background:${C.apport}"></i>Prêt relais (non lissé)</span>`:''}${red?`<span><i style="background:${COUL_BRS}"></i>Redevance BRS (${eur(red)}/mois, en plus des prêts)</span>`:''}<span><i style="background:#2b2320;height:2px"></i>Mensualité maximale : glissez la barre</span></div>`;
@@ -816,7 +872,7 @@ function lireScenarios(){try{return JSON.parse(m('dg-scen').value||'[]')}catch{r
 function resumeScenario(d,c){
   const ech=echeancier(c),cout=ech.prets.reduce((a,p)=>a+p.lignes.reduce((s,l)=>s+l.int+l.ins,0),0);
   return {budget:c.budget,pret:c.pret,ptz:c.ptz?.montant||0,autres:(c.ext||[]).filter(x=>!x.existant).reduce((a,x)=>a+x.montant,0),
-    mens:c.mensualite,ans:d.ans,taux:c.taux,ass:c.ins*1200,endet:(c.mensualite+d.charges)/d.revenus*100,apport:d.apport,
+    mens:c.mensualite,ans:d.ans,taux:c.taux,ass:c.ins*1200,endet:(c.mensualite+(c.chargeRelais||0)+d.charges)/d.revenus*100,apport:d.apport,
     notaire:c.notaire,garantie:c.fraisGarantie,cout,type:d.type};
 }
 function htmlScenarios(){
@@ -878,7 +934,7 @@ function lierRemb(d,racine,surEndet,surDuree){
   const svg=racine.querySelector('.remb-svg');if(!svg)return;
   let glisse=false,attente=0;
   const versMensualite=ev=>{const sv=racine.querySelector('.remb-svg'),r=sv.getBoundingClientRect(),k=r.height/ +sv.dataset.h,yy=(ev.clientY-r.top)/k;return Math.max(0,(+sv.dataset.t + +sv.dataset.ph-yy)/ +sv.dataset.ph* +sv.dataset.top)};
-  const appliquer=ev=>{const M=versMensualite(ev);let v=Math.round((M+d.charges)/d.revenus*1000)/10;surEndet(Math.min(45,Math.max(20,v)))};
+  const appliquer=ev=>{const M=versMensualite(ev);let v=Math.round((M+d.charges+(d.relais?.charge||0))/d.revenus*1000)/10;surEndet(Math.min(45,Math.max(20,v)))};
   const bouge=ev=>{if(!glisse)return;ev.preventDefault();cancelAnimationFrame(attente);attente=requestAnimationFrame(()=>appliquer(ev))};
   const fin=()=>{if(!glisse)return;glisse=false;document.body.style.cursor='';window.removeEventListener('pointermove',bouge);window.removeEventListener('pointerup',fin)};
   // Clic sur le montant : saisie d'une mensualité précise (ex. 1 300 €), convertie en taux d'endettement visé.
@@ -887,12 +943,12 @@ function lierRemb(d,racine,surEndet,surDuree){
     document.querySelectorAll('.remb-input').forEach(x=>x.remove());
     const r=t.getBoundingClientRect(),inp=document.createElement('input');
     inp.className='remb-input';inp.type='text';inp.inputMode='numeric';inp.placeholder='Mensualité €';inp.setAttribute('aria-label','Mensualité souhaitée en euros');
-    inp.value=String(Math.round(d.revenus*((d.endet??P().seuils.endettement))/100-d.charges));
+    inp.value=String(Math.max(0,Math.round(d.revenus*((d.endet??P().seuils.endettement))/100-d.charges-(d.relais?.charge||0))));
     Object.assign(inp.style,{position:'fixed',left:Math.max(8,r.right-150)+'px',top:(r.top-6)+'px',width:'150px',zIndex:10000,font:'700 15px Inter,Arial,sans-serif',padding:'6px 10px',border:'2px solid #a34d31',borderRadius:'8px',background:'#fff',boxShadow:'0 6px 18px rgba(0,0,0,.18)',textAlign:'right'});
     document.body.appendChild(inp);inp.focus();inp.select();
     let fait=false;
     const valider=ok=>{if(fait)return;fait=true;const M=num(inp.value);inp.remove();if(!ok||!(M>0)||!(d.revenus>0))return;
-      const v=(M+d.charges)/d.revenus*100;
+      const v=(M+d.charges+(d.relais?.charge||0))/d.revenus*100;
       if(v>60){alert('Mensualité trop élevée pour ces revenus : '+pc(v)+' d\'endettement (60 % maximum).');return}
       surEndet(Math.max(1,Math.round(v*1000)/1000))};
     inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();valider(true)}else if(e.key==='Escape')valider(false)});
@@ -918,7 +974,7 @@ function resultatDetaille(d,racine,surEndet,surDuree,ctx){
    ${ligne('Prêt bancaire'+(z.montant||c.ext.length?' lissé':''),eur(c.pret),pc(c.taux,2),c.n+' mois',eur(pbInit))}</tbody></table><div style="font-size:12px;color:#7b6b62;margin-top:6px">Assurance : ${pc(c.ins*1200,3)} par an du capital${d.assDetail?' · '+esc(d.assDetail):''}</div>`;
   const boite=(t,l,tot)=>`<div class="st-boite"><h4>${t}</h4>${l.map(([a,v])=>`<div><span>${a}</span><b>${v}</b></div>`).join('')}${tot?`<div class="tot"><span>Total</span><b>${tot}</b></div>`:''}</div>`;
   racine.innerHTML=`<div class="st-detres">
-   <div class="hero" style="margin-bottom:14px"><div><small>Budget d'achat maximum · ${d.type==='neuf'?'neuf':'ancien'}</small><strong>${eur(c.budget)}</strong><span>sur ${d.ans} ans à ${pc(c.taux,2)} · mensualité ${eur(c.mensualite)} · endettement ${pc((c.mensualite+d.charges)/d.revenus*100)}</span></div></div>
+   <div class="hero" style="margin-bottom:14px"><div><small>Budget d'achat maximum · ${d.type==='neuf'?'neuf':'ancien'}</small><strong>${eur(c.budget)}</strong><span>sur ${d.ans} ans à ${pc(c.taux,2)} · mensualité ${eur(c.mensualite)} · endettement ${pc((c.mensualite+(c.chargeRelais||0)+d.charges)/d.revenus*100)}</span></div></div>
    <div class="detres-grid"><div>${tableEnveloppe(d)}</div>
     <div>${plan}<div style="margin-top:10px">${grapheRemb(d,c)}</div></div>
     <div>${boite('Dépenses',[['Votre achat',eur(c.budget)],[c.offerts?'Frais de notaire (offerts)':'Frais de notaire '+(d.type==='neuf'?'neuf':'ancien'),c.offerts?'0 € · '+eur(c.notaireOffert)+' offerts':eur(c.notaire)],['Frais de garantie',eur(fraisG)],['Frais de dossier',eur(dossier)]],eur(c.budget+c.notaire+fraisG+dossier))}
@@ -969,7 +1025,7 @@ function ficheSolvabilite(d,c,ctx){
   const besoin=Math.max(0,total-d.apport),emprunte=c.pret+(z.montant||0)+c.totExt;
   const mensMax=Math.max(...pal.map(x=>x.v.reduce((a,b)=>a+b,0)),c.mensualite);
   const chAvant=ctx.credits?(ctx.pensVersee||0)+ctx.credits.reduce((a,x)=>a+(+x.mens||0),0):d.charges;
-  const avantH=chAvant,avantL=chAvant+(ctx.loyer||0),apres=d.charges+mensMax;
+  const avantH=chAvant,avantL=chAvant+(ctx.loyer||0),apres=d.charges+mensMax+(c.relais?.ancMens||0);
   const tx=v=>d.revenus?pc(v/d.revenus*100):'—',reste=v=>eur(d.revenus-v);
   // Endettement comparé au dixième près, comme il est affiché.
   const dureeMax=c.n/12,hcsfDuree=dureeMax<=25||(d.type==='neuf'&&dureeMax<=27),hcsfEndet=Math.round(apres/d.revenus*1000)/10<=35;
@@ -986,6 +1042,7 @@ function ficheSolvabilite(d,c,ctx){
    <table class="fs"><tr><th colspan="2">Projet d'acquisition à financer · ${d.type==='neuf'?'neuf':'ancien'}</th></tr>${ctx.terrain?l('Terrain',eur(ctx.terrain)):''}${l('Logement',eur(c.budget))}${ctx.travaux?l('Travaux',eur(ctx.travaux)):''}${l('Frais de notaire (estimés)',c.offerts?'offerts ('+eur(c.notaireOffert)+')':eur(c.notaire))}${l('Frais de garantie (estimés) · '+esc(nomGarantie(c.garCle))+' '+pc(c.garPct*100,2),eur(c.fraisGarantie))}${c.courtage?l('Frais de courtage',eur(c.courtage)):''}${l('Frais de dossier',eur(dossier))}${c.solde?l('Crédits soldés (capital + indemnités)',eur(c.solde)):''}<tr class="tot"><td>Total des dépenses du projet</td><td class="n">${eur(total)}</td></tr></table>
    <table class="fs"><tr><th colspan="2">Apport et besoin</th></tr>${l('Apport en numéraire',eur(d.apport))}${(c.ext||[]).filter(x=>/relais/i.test(x.nom)).map(x=>l('Avance sur vente (prêt relais)',eur(x.montant))).join('')}<tr class="tot"><td>Besoin de financement</td><td class="n">${eur(besoin)}</td></tr></table>
   </div>
+  ${tableRelais(c.relais)}
   <table class="fs"><tr><th>Financement du projet</th><th class="n">Montant</th><th class="n">Taux</th><th class="n">Durée</th>${pal.map((x,i)=>`<th class="n">Palier ${i+1}<div style="font-weight:400;font-size:10.5px">${moisTxt(x.t0,x.t1)}</div></th>`).join('')}</tr>
    ${ech.prets.map(ligPret).join('')}
    <tr class="tot"><td>Total</td><td class="n">${eur(emprunte)}</td><td></td><td></td>${pal.map(x=>`<td class="n">${eur2(x.v.reduce((a,b)=>a+b,0))}</td>`).join('')}</tr></table>
@@ -1118,7 +1175,7 @@ function presenterDoc(titre,sections,nom){
 window.ptSortiesClient=ouvrirSorties;
 window.ptResultatDetaille=resultatDetaille;
 /** Budget max de la simulation affichée (résumé des dossiers et tableau de bord). */
-window.ptResumeBudget=()=>{const d=lireDiag();if(!(d.revenus>0))return null;const c=capacite(d,d.type);return {budget:c.budget,revenus:d.revenus,type:d.type,endettement:(c.mensualite+d.charges)/d.revenus*100}};
+window.ptResumeBudget=()=>{const d=lireDiag();if(!(d.revenus>0))return null;const c=capacite(d,d.type);return {budget:c.budget,revenus:d.revenus,type:d.type,endettement:(c.mensualite+(c.chargeRelais||0)+d.charges)/d.revenus*100}};
 function resDiag(){
   const d=lireDiag(),p=P();
   const rt=$('sd-revtot');if(rt)rt.innerHTML=`Revenus retenus : <b>${eur(d.revenus)}</b> / mois${d.rf?` (revenus fonciers retenus à ${d.rfPct} %)`:''}`;
@@ -1154,8 +1211,8 @@ function resDiag(){
   <div class="hero"><div><small>Budget d'achat maximum · ${d.type==='neuf'?'neuf':'ancien'}</small><strong class="prix-saisie" style="cursor:text" data-tip="Cliquez pour saisir le prix exact du bien">${eur(c.budget)}<i class="prix-edit" style="display:inline;font-style:normal;font-size:.38em;opacity:.75;margin-left:10px;vertical-align:middle">✎</i></strong><span>prix du bien, hors frais de notaire · sur ${d.ans} ans à ${pc(c.taux,2)}${c.ptz.montant?' · PTZ compris':''}</span>${ligneTauxMoyen(tauxMoyen([{montant:c.pret,taux:c.taux},{montant:c.ptz.montant||0,taux:0},...c.ext.filter(x=>!x.existant).map(x=>({montant:x.montant,taux:x.taux}))]))}</div>
   <div class="side">Prêt bancaire <b>${eur(c.pret)}</b>${c.ptz.montant?`<br>PTZ <b>${eur(c.ptz.montant)}</b>`:''}${c.ext.map(x=>x.existant?`<br>${esc(x.nom)} <b>${eur(x.mens)}/mois · ${x.mois} mois</b>`:`<br>${esc(x.nom)} <b>${eur(x.montant)}</b>`).join('')}${c.solde?`<br>Crédits soldés <b>${eur(c.solde)}</b>`:''}${d.redevance?`<br>Redevance BRS <b>${eur(d.redevance)}/mois</b>`:''}<br>Apport <b>${eur(d.apport)}</b><br>Garantie <b>${eur(c.fraisGarantie)}</b><br>Frais de notaire ${d.type==='neuf'?'neuf':'ancien'} <b>${c.offerts?'offerts ('+eur(c.notaireOffert)+')':eur(c.notaire)}</b></div></div>
   <div class="tiles">
-   <div class="tile"><small>Mensualité maximale</small><b>${eur(c.mensualite)}</b><em class="ok" style="background:#f3ece8;color:#5e4f48">${d.redevance?'+ redevance BRS '+eur(d.redevance)+' = '+eur(c.mensualite+d.redevance)+' / mois':'assurance comprise'}</em></div>
-   <div class="tile"><small>Taux d'endettement</small><b>${pc((c.mensualite+d.charges)/d.revenus*100)}</b>${c.seuil>p.seuils.endettement+1e-9?statut('warn','au-dessus du repère équipe ('+pc(p.seuils.endettement,0)+')'):statut('ok','repère équipe '+pc(p.seuils.endettement,0))}</div>
+   <div class="tile"><small>Mensualité maximale</small><b>${eur(c.mensualite)}</b><em class="ok" style="background:#f3ece8;color:#5e4f48">${d.redevance?'+ redevance BRS '+eur(d.redevance)+' = '+eur(c.mensualite+d.redevance)+' / mois':c.chargeRelais?'+ '+eur(c.chargeRelais)+' / mois pendant le relais ('+(c.relais.ancMens&&c.relais.charge>c.relais.ancMens?'intérêts et crédit du bien vendu':c.relais.ancMens?'crédit du bien vendu':'intérêts')+')':'assurance comprise'}</em></div>
+   <div class="tile"><small>Taux d'endettement</small><b>${pc((c.mensualite+(c.chargeRelais||0)+d.charges)/d.revenus*100)}</b>${c.seuil>p.seuils.endettement+1e-9?statut('warn','au-dessus du repère équipe ('+pc(p.seuils.endettement,0)+')'):statut('ok','repère équipe '+pc(p.seuils.endettement,0))}</div>
    <div class="tile"><small>Reste à vivre</small><b>${eur(c.reste)}</b>${statut(okReste?'ok':'bad',okReste?'minimum '+eur(c.resteMin):'sous le minimum de '+eur(c.resteMin))}</div>
   </div>
   <div class="card"><h2>Évolution des remboursements</h2><p class="sub">Attrapez la barre noire et montez-la ou descendez-la : la mensualité, le taux d'endettement et le budget suivent. Cliquez une durée dans le tableau pour la choisir.</p>
@@ -1180,7 +1237,7 @@ function resDiag(){
   lierOngletsEpargne(d,c);
   lierScenarios(d,c);
   const ai=$('sd-assinfo');if(ai&&d.assAges){const x=d.assAges;ai.innerHTML=`Assurance selon l'âge : ${x.a1!=null?`<b>${pc(x.t1,2)}</b> (${x.a1} ans)`:''}${d.adultes>1&&x.a2!=null?` et <b>${pc(x.t2,2)}</b> (${x.a2} ans)`:''} · barème de l'équipe.`}
-  const ri=$('sd-rlinfo');if(ri){const rl=(c.ext||[]).find(x=>/relais/i.test(x.nom));ri.innerHTML=rl?`Relais : <b>${eur(rl.montant)}</b> (quotité de la revente − capital restant dû), intérêts ${rl.mens?eur(rl.mens)+' / mois':'payés à la vente'}.`:'Indiquez le prix de revente et le capital restant dû.'}
+  const ri=$('sd-rlinfo');if(ri)ri.innerHTML=htmlRelaisInfo(c.relais);
   const ei=$('sd-elinfo');if(ei){const el=(c.ext||[]).filter(x=>/PEL|CEL/.test(x.nom));if(el.length)ei.innerHTML=el.map(x=>`${x.nom} : <b>${eur(x.montant)}</b> à ${pc(x.taux,2)} sur ${x.ans} ans`).join(' · ')+'. Montant vide = droits calculés.'}
   const gm=$('sd-garmt');if(gm)gm.innerHTML=c.garPct?`Soit <b>${eur(c.fraisGarantie)}</b> (${pc(c.garPct*100,2)} de ${eur(c.pret+(c.ptz.montant||0)+c.totExt)} empruntés), compté dans les frais du projet.`:'Aucun frais de garantie.';
   const nm=$('sd-notmt');if(nm)nm.innerHTML=c.offerts?`<b>${eur(c.notaireOffert)}</b> offerts par le promoteur`:`Soit <b>${eur(c.notaire)}</b> sur un bien à ${eur(c.budget)}. Vide = taux de l'équipe.`;
@@ -1192,7 +1249,7 @@ function resDiag(){
     const gk=({cl_classic:'credit',cl_initio:'initio',saccef:'sacem',mutual:'mutuelle',legal:'ppd'})[d.garantie]||d.garantie;if($('guarantee')&&[...$('guarantee').options].some(o=>o.value===gk))poser('guarantee',gk);
     if(c.ptz.montant&&typeof loans!=='undefined'&&!loans.some(l=>l.type==='ptz'))addLoan({name:'PTZ · tranche '+c.ptz.tranche+' · zone '+d.zone,type:'ptz',amount:c.ptz.montant,rate:0,years:c.ptz.duree,delay:c.ptz.differe*12,insurance:Math.round(c.ins*1200*1000)/1000,garantie:$('guarantee')?.value||'none'});
     if(typeof loans!=='undefined'){const alBudget=(c.ext||[]).some(x=>!x.existant&&/Action/.test(x.nom));for(let i=loans.length-1;i>=0;i--)if(loans[i].source==='budget'||(alBudget&&loans[i].type==='action'))loans.splice(i,1);(c.ext||[]).filter(x=>!x.existant).forEach(x=>{const rel=/relais/i.test(x.nom);addLoan({name:x.nom,type:/Action/.test(x.nom)?'action':'external',amount:x.montant,rate:x.taux||0,years:rel?Math.max(1,Math.ceil(x.mois/12)):Math.round(x.mois/12),mois:rel?x.mois:undefined,delay:rel?Math.max(0,x.mois-1):0,insurance:rel?0:Math.round(c.ins*1200*1000)/1000,lissable:rel?!x.horsLissage:true,relais:rel||undefined,source:'budget',...(/Action/.test(x.nom)?{garantie:$('guarantee')?.value||'none',suit:true}:{})})})}
-    if(typeof existing!=='undefined'){existing.splice(0);(d.credits||[]).forEach((x,i)=>existing.push({id:9000+i,name:NATURES[x.nature]||'Crédit',payment:+x.mens||0,months:+x.mois||0,balance:+x.crd||0,penalty:+x.ind||0,mode:({repay:'refinance',smooth:'smooth'})[modeCredit(x)]||'keep'}));if(d.redevance)existing.push({id:8990,name:'Redevance foncière BRS',payment:d.redevance,months:d.ans*12,balance:0,penalty:0,mode:'keep'});if(d.pensVersee)existing.push({id:8991,name:'Pension alimentaire versée',payment:d.pensVersee,months:d.ans*12,balance:0,penalty:0,mode:'keep'})}
+    if(typeof existing!=='undefined'){existing.splice(0);(d.credits||[]).forEach((x,i)=>existing.push({id:9000+i,name:NATURES[x.nature]||'Crédit',payment:+x.mens||0,months:+x.mois||0,balance:+x.crd||0,penalty:+x.ind||0,mode:({repay:'refinance',smooth:'smooth'})[modeCredit(x)]||'keep'}));if(d.redevance)existing.push({id:8990,name:'Redevance foncière BRS',payment:d.redevance,months:d.ans*12,balance:0,penalty:0,mode:'keep'});if(d.pensVersee)existing.push({id:8991,name:'Pension alimentaire versée',payment:d.pensVersee,months:d.ans*12,balance:0,penalty:0,mode:'keep'});existing.push(...creditsBienVendu(d))}
     fraisAuto();ouvrir('plan')};
 }
 function bindDiag(){
@@ -1212,7 +1269,7 @@ function bindDiag(){
   const rz=$('sd-endet-reset');if(rz)rz.onclick=()=>{m('dg-endet').value='';rafraichir()};
   f.querySelectorAll('[data-dseg] button').forEach(b=>b.onclick=()=>{const k=b.closest('[data-dseg]').dataset.dseg;m(k).value=b.dataset.v;
     // Prêt Action Logement coché : 30 000 €, 1 %, 25 ans inscrits dans les champs (modifiables).
-    if(k==='dg-al'&&b.dataset.v==='oui'){if(m('dg-almt').value==='')m('dg-almt').value='30000';if(m('dg-altx').value==='')m('dg-altx').value='1';if(m('dg-alans').value==='')m('dg-alans').value='25'}b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));if(k==='dg-type'){m('dg-notpct').value='';rafraichir()}else if(['dg-notoff','dg-al','dg-pc','dg-el','dg-rl','dg-brs'].includes(k))rafraichir();else resDiag()});
+    if(k==='dg-al'&&b.dataset.v==='oui'){if(m('dg-almt').value==='')m('dg-almt').value='30000';if(m('dg-altx').value==='')m('dg-altx').value='1';if(m('dg-alans').value==='')m('dg-alans').value='25'}b.parentNode.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));if(k==='dg-type'){m('dg-notpct').value='';rafraichir()}else if(['dg-notoff','dg-al','dg-pc','dg-el','dg-rl','dg-brs','dg-rlancien','dg-rlquot'].includes(k))rafraichir();else resDiag()});
 }
 
 // =====================================================================
@@ -1581,7 +1638,7 @@ function synchroPlan(){
   suivre('deposit',fv('deposit'),d.apport||0,v=>poser('deposit',v));
   const op=d.type==='neuf'?'new':'old';if(!repris.op||$('v9operation')?.value===repris.op){poser('v9operation',op);repris.op=op}
   if(!tauxPlanManuel){const b=bases(d),ans=window.mainSettings?.years||fv('mainYears');if(!repris.ans||ans===repris.ans){fixerPrincipal(b.taux,d.ans,Math.round(b.ins*1200*1000)/1000);repris.ans=d.ans}}
-  if(typeof existing!=='undefined'&&existing.every(x=>x.id>=8990)){existing.splice(0);(d.credits||[]).forEach((x,i)=>existing.push({id:9000+i,name:NATURES[x.nature]||'Crédit',payment:+x.mens||0,months:+x.mois||0,balance:+x.crd||0,penalty:+x.ind||0,mode:({repay:'refinance',smooth:'smooth'})[modeCredit(x)]||'keep'}));if(d.redevance)existing.push({id:8990,name:'Redevance foncière BRS',payment:d.redevance,months:d.ans*12,balance:0,penalty:0,mode:'keep'});if(d.pensVersee)existing.push({id:8991,name:'Pension alimentaire versée',payment:d.pensVersee,months:d.ans*12,balance:0,penalty:0,mode:'keep'})}
+  if(typeof existing!=='undefined'&&existing.every(x=>x.id>=8990)){existing.splice(0);(d.credits||[]).forEach((x,i)=>existing.push({id:9000+i,name:NATURES[x.nature]||'Crédit',payment:+x.mens||0,months:+x.mois||0,balance:+x.crd||0,penalty:+x.ind||0,mode:({repay:'refinance',smooth:'smooth'})[modeCredit(x)]||'keep'}));if(d.redevance)existing.push({id:8990,name:'Redevance foncière BRS',payment:d.redevance,months:d.ans*12,balance:0,penalty:0,mode:'keep'});if(d.pensVersee)existing.push({id:8991,name:'Pension alimentaire versée',payment:d.pensVersee,months:d.ans*12,balance:0,penalty:0,mode:'keep'});existing.push(...creditsBienVendu(d))}
   if(typeof fraisAuto==='function')fraisAuto();
 }
 function ouvrir(nom){
